@@ -5,8 +5,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,9 +24,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +66,7 @@ private fun Li1tvinApp() {
             when (screen) {
                 Screen.HOME -> HomeScreen(onOpen = { screen = it })
                 Screen.REACTION -> ReactionScreen(onBack = { screen = Screen.HOME })
+                Screen.AIM -> AimTrainingScreen(onBack = { screen = Screen.HOME })
                 else -> PlaceholderScreen(screen = screen, onBack = { screen = Screen.HOME })
             }
         }
@@ -180,10 +186,136 @@ private fun ReactionScreen(onBack: () -> Unit) {
 }
 
 @Composable
+private fun AimTrainingScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var active by remember { mutableStateOf(false) }
+    var seconds by remember { mutableIntStateOf(30) }
+    var hits by remember { mutableIntStateOf(0) }
+    var misses by remember { mutableIntStateOf(0) }
+    var targetX by remember { mutableFloatStateOf(0.5f) }
+    var targetY by remember { mutableFloatStateOf(0.5f) }
+    val best = remember {
+        context.getSharedPreferences("li1tvin_stats", 0).getInt("aim_best_hits", 0)
+    }
+
+    LaunchedEffect(active) {
+        if (active) {
+            while (seconds > 0 && active) {
+                delay(1000)
+                seconds -= 1
+            }
+            if (seconds == 0) {
+                active = false
+                val prefs = context.getSharedPreferences("li1tvin_stats", 0)
+                if (hits > prefs.getInt("aim_best_hits", 0)) {
+                    prefs.edit().putInt("aim_best_hits", hits).apply()
+                }
+            }
+        }
+    }
+
+    val total = hits + misses
+    val accuracy = if (total == 0) 0 else (hits * 100 / total)
+    Column(
+        Modifier.fillMaxSize().background(Background).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
+            Column {
+                Text("LI1TVIN", color = Red, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                Text("AIM TRAINING", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, fontSize = 11.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("РЕКОРД $best", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatPill("ВРЕМЯ", "$seconds c", Modifier.weight(1f))
+            StatPill("ПОПАДАНИЯ", "$hits", Modifier.weight(1f))
+            StatPill("ТОЧНОСТЬ", "$accuracy%", Modifier.weight(1f))
+        }
+        Text(
+            if (active) "ПОПАДАЙ ПО КРАСНЫМ МИШЕНЯМ" else if (seconds == 0) "ТРЕНИРОВКА ЗАВЕРШЕНА" else "30 СЕКУНД НА ТОЧНОСТЬ",
+            color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Box(
+            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF211116), Color(0xFF0E0D10))))
+        ) {
+            if (active) {
+                Canvas(
+                    Modifier.fillMaxSize().pointerInput(active, targetX, targetY) {
+                        detectTapGestures { tap ->
+                            val center = Offset(targetX * size.width, targetY * size.height)
+                            val radius = 34.dp.toPx()
+                            if ((tap - center).getDistance() <= radius) {
+                                hits += 1
+                                targetX = Random.nextFloat() * 0.72f + 0.14f
+                                targetY = Random.nextFloat() * 0.72f + 0.14f
+                            } else {
+                                misses += 1
+                            }
+                        }
+                    }
+                ) {
+                    val center = Offset(targetX * size.width, targetY * size.height)
+                    drawCircle(Red.copy(alpha = 0.18f), radius = 48.dp.toPx(), center = center)
+                    drawCircle(Red, radius = 34.dp.toPx(), center = center)
+                    drawCircle(Color.White, radius = 22.dp.toPx(), center = center, style = Stroke(width = 3.dp.toPx()))
+                    drawCircle(Color.White, radius = 6.dp.toPx(), center = center)
+                }
+            } else {
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(76.dp).background(Red.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.GpsFixed, null, tint = Red, modifier = Modifier.size(42.dp))
+                    }
+                    Text(if (seconds == 0) "РЕЗУЛЬТАТ: $hits ПОПАДАНИЙ" else "ГОТОВ К ТРЕНИРОВКЕ?", color = Color.White, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                    Text("Нажимай точно в центр мишени", color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatPill("ПРОМАХИ", "$misses", Modifier.weight(1f))
+            StatPill("ВСЕГО", "$total", Modifier.weight(1f))
+        }
+        Button(
+            onClick = {
+                if (active) {
+                    active = false
+                    seconds = 0
+                } else {
+                    hits = 0
+                    misses = 0
+                    seconds = 30
+                    targetX = 0.5f
+                    targetY = 0.5f
+                    active = true
+                }
+            },
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Red)
+        ) {
+            Text(if (active) "ЗАВЕРШИТЬ" else if (seconds == 0) "ЕЩЁ ОДНА ПОПЫТКА" else "НАЧАТЬ ТРЕНИРОВКУ", fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+        }
+        Text("Локальная тренировка • без интернета", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun StatPill(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(13.dp)).background(SurfaceDark).padding(vertical = 10.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+    }
+}
+
+@Composable
 private fun PlaceholderScreen(screen: Screen, onBack: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
+        androidx.compose.material3.IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
         Text(screen.name.replace("_", " "), color = Red, fontSize = 26.sp, fontWeight = FontWeight.Black)
         if (screen == Screen.EYES) {
             Text("Загружай наборы упражнений при подключении к интернету. После загрузки они доступны офлайн.", color = Muted)
