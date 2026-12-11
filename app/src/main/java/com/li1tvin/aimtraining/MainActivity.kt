@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, REACTION, AIM, TRACKING, EYES, STATS }
+private enum class Screen { HOME, REACTION, AIM, PEAK, TRACKING, EYES, STATS }
 
 @Composable
 private fun Li1tvinApp() {
@@ -67,6 +67,7 @@ private fun Li1tvinApp() {
                 Screen.HOME -> HomeScreen(onOpen = { screen = it })
                 Screen.REACTION -> ReactionScreen(onBack = { screen = Screen.HOME })
                 Screen.AIM -> AimTrainingScreen(onBack = { screen = Screen.HOME })
+                Screen.PEAK -> PeakTrainingScreen(onBack = { screen = Screen.HOME })
                 else -> PlaceholderScreen(screen = screen, onBack = { screen = Screen.HOME })
             }
         }
@@ -95,6 +96,7 @@ private fun HomeScreen(onOpen: (Screen) -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TrainingCard("REACTION TEST", "Проверь скорость реакции", Icons.Default.Bolt) { onOpen(Screen.REACTION) }
             TrainingCard("AIM TRAINING", "Точность и скорость попаданий", Icons.Default.GpsFixed) { onOpen(Screen.AIM) }
+            TrainingCard("PEEK TRAINING", "Выйди из-за укрытия и порази бота", Icons.Default.CenterFocusStrong) { onOpen(Screen.PEAK) }
             TrainingCard("TRACKING", "Следи за движущейся целью", Icons.Default.CenterFocusStrong) { onOpen(Screen.TRACKING) }
             TrainingCard("EYE TRAINING", "Упражнения и скачиваемые наборы", Icons.Default.Eye) { onOpen(Screen.EYES) }
             TrainingCard("STATISTICS", "Твои результаты и рекорды", Icons.Default.Insights) { onOpen(Screen.STATS) }
@@ -300,6 +302,152 @@ private fun AimTrainingScreen(onBack: () -> Unit) {
             Text(if (active) "ЗАВЕРШИТЬ" else if (seconds == 0) "ЕЩЁ ОДНА ПОПЫТКА" else "НАЧАТЬ ТРЕНИРОВКУ", fontWeight = FontWeight.Black, letterSpacing = 1.sp)
         }
         Text("Локальная тренировка • без интернета", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+
+@Composable
+private fun PeakTrainingScreen(onBack: () -> Unit) {
+    var active by remember { mutableStateOf(false) }
+    var exposed by remember { mutableStateOf(false) }
+    var seconds by remember { mutableIntStateOf(45) }
+    var hits by remember { mutableIntStateOf(0) }
+    var misses by remember { mutableIntStateOf(0) }
+    var shownAt by remember { mutableLongStateOf(0L) }
+    var targetX by remember { mutableFloatStateOf(0.72f) }
+    var targetY by remember { mutableFloatStateOf(0.42f) }
+
+    LaunchedEffect(active) {
+        while (active && seconds > 0) {
+            delay(1000)
+            seconds -= 1
+        }
+        if (seconds == 0) {
+            active = false
+            exposed = false
+        }
+    }
+    LaunchedEffect(exposed, shownAt) {
+        if (exposed) {
+            delay(1400)
+            if (exposed && System.currentTimeMillis() - shownAt >= 1400) {
+                exposed = false
+                misses += 1
+            }
+        }
+    }
+
+    val total = hits + misses
+    val accuracy = if (total == 0) 0 else hits * 100 / total
+    Column(
+        Modifier.fillMaxSize().background(Background).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
+            Column {
+                Text("LI1TVIN", color = Red, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                Text("PEEK TRAINING", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("45 СЕК", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            StatPill("ПОПАДАНИЯ", "$hits", Modifier.weight(1f))
+            StatPill("ПРОМАХИ", "$misses", Modifier.weight(1f))
+            StatPill("ТОЧНОСТЬ", "$accuracy%", Modifier.weight(1f))
+        }
+        Text(
+            when {
+                !active && seconds == 0 -> "ТРЕНИРОВКА ЗАВЕРШЕНА"
+                !active -> "ТРЕНИРУЙ ВЫХОД ИЗ-ЗА УКРЫТИЯ"
+                exposed -> "БОТ ПОЯВИЛСЯ — СТРЕЛЯЙ!"
+                else -> "НАЖМИ «ПИК», ЧТОБЫ ВЫЙТИ"
+            },
+            color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+        )
+        Box(
+            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF171A20))
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                // Простая тренировочная сцена: линия пола и укрытие слева.
+                drawRect(Color(0xFF252B34), topLeft = Offset(0f, size.height * .76f), size = androidx.compose.ui.geometry.Size(size.width, size.height * .24f))
+                drawRect(Color(0xFF55515A), topLeft = Offset(size.width * .12f, size.height * .22f), size = androidx.compose.ui.geometry.Size(size.width * .22f, size.height * .58f))
+                drawRect(Color(0xFF77717A), topLeft = Offset(size.width * .12f, size.height * .22f), size = androidx.compose.ui.geometry.Size(size.width * .22f, 8.dp.toPx()))
+                if (exposed) {
+                    val center = Offset(targetX * size.width, targetY * size.height)
+                    drawCircle(Color(0xFF22252B), 27.dp.toPx(), Offset(center.x, center.y - 25.dp.toPx()))
+                    drawRoundRect(Color(0xFFB9BEC7), topLeft = Offset(center.x - 20.dp.toPx(), center.y), size = androidx.compose.ui.geometry.Size(40.dp.toPx(), 58.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(9.dp.toPx()))
+                    drawCircle(Red, 12.dp.toPx(), center)
+                    drawCircle(Color.White, 5.dp.toPx(), center)
+                } else {
+                    drawCircle(Red.copy(alpha = .25f), 30.dp.toPx(), Offset(size.width * .72f, size.height * .42f), style = Stroke(width = 2.dp.toPx()))
+                }
+            }
+            if (!active) {
+                Text(
+                    if (seconds == 0) "РЕЗУЛЬТАТ: $hits ПОПАДАНИЙ" else "БОТ ЗА УКРЫТИЕМ",
+                    color = Color.White, fontWeight = FontWeight.Black,
+                    modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = .55f), RoundedCornerShape(10.dp)).padding(12.dp)
+                )
+            }
+            if (active && exposed) {
+                Text("1.4 СЕК", color = Color.White, fontWeight = FontWeight.Black,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).background(Red, CircleShape).padding(horizontal = 12.dp, vertical = 7.dp))
+            }
+        }
+        Text("Схема тренировки: укрытие → короткий выход → выстрел по мишени-боту.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Button(
+                onClick = {
+                    if (active && !exposed) {
+                        targetX = Random.nextFloat() * .18f + .65f
+                        targetY = Random.nextFloat() * .24f + .32f
+                        shownAt = System.currentTimeMillis()
+                        exposed = true
+                    }
+                },
+                enabled = active && !exposed,
+                modifier = Modifier.weight(1f).height(54.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Red)
+            ) { Text("ПИК", fontWeight = FontWeight.Black, letterSpacing = 1.sp) }
+            Button(
+                onClick = {
+                    if (active && exposed) {
+                        if (System.currentTimeMillis() - shownAt <= 1400) hits += 1 else misses += 1
+                        exposed = false
+                    } else if (active) {
+                        misses += 1
+                    }
+                },
+                enabled = active,
+                modifier = Modifier.weight(1f).height(54.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF343039))
+            ) { Text("СТРЕЛЯТЬ", fontWeight = FontWeight.Black, letterSpacing = 1.sp) }
+        }
+        Button(
+            onClick = {
+                if (active) {
+                    active = false
+                    exposed = false
+                    seconds = 0
+                } else {
+                    hits = 0
+                    misses = 0
+                    seconds = 45
+                    exposed = false
+                    active = true
+                }
+            },
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = if (active) Color(0xFF343039) else Red)
+        ) { Text(if (active) "ЗАВЕРШИТЬ" else if (seconds == 0) "ПОВТОРИТЬ ТРЕНИРОВКУ" else "НАЧАТЬ ТРЕНИРОВКУ", fontWeight = FontWeight.Black) }
+        Text("Учебная сцена внутри приложения • не подключается к Standoff 2", color = Muted, fontSize = 10.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
