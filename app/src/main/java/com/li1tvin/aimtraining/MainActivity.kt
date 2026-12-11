@@ -1,5 +1,6 @@
 package com.li1tvin.aimtraining
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -88,11 +90,11 @@ private fun HomeScreen(onOpen: (Screen) -> Unit) {
             TrainingCard("REACTION TEST", "Проверь скорость реакции", Icons.Default.Bolt) { onOpen(Screen.REACTION) }
             TrainingCard("AIM TRAINING", "Точность и скорость попаданий", Icons.Default.GpsFixed) { onOpen(Screen.AIM) }
             TrainingCard("TRACKING", "Следи за движущейся целью", Icons.Default.CenterFocusStrong) { onOpen(Screen.TRACKING) }
-            TrainingCard("EYE TRAINING", "Перевод взгляда и фокус", Icons.Default.Eye) { onOpen(Screen.EYES) }
+            TrainingCard("EYE TRAINING", "Упражнения и скачиваемые наборы", Icons.Default.Eye) { onOpen(Screen.EYES) }
             TrainingCard("STATISTICS", "Твои результаты и рекорды", Icons.Default.Insights) { onOpen(Screen.STATS) }
         }
         Spacer(Modifier.weight(1f))
-        Text("100% OFFLINE  •  NO SERVERS  •  NO BOTS", color = Red, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text("DOWNLOAD PACKS ONLINE • TRAIN OFFLINE", color = Red, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -139,7 +141,7 @@ private fun ReactionScreen(onBack: () -> Unit) {
         Text(
             when (phase) {
                 "ready" -> "ПРОВЕРЬ РЕАКЦИЮ"
-                "waiting" -> "ЖДИ КРАСНЫЙ СИГНАЛ"
+                "waiting" -> "ЖДИ СИГНАЛ"
                 "go" -> "ЖМИ!"
                 else -> "РЕЗУЛЬТАТ"
             },
@@ -170,7 +172,7 @@ private fun ReactionScreen(onBack: () -> Unit) {
         }
         Spacer(Modifier.height(20.dp))
         AnimatedVisibility(phase == "result") {
-            Text(if (falseStart) "Дождись зелёного сигнала." else "Отлично! Повтори попытку и улучши результат.", color = Muted, textAlign = TextAlign.Center)
+            Text(if (falseStart) "Дождись сигнала." else "Отлично! Повтори попытку.", color = Muted, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.weight(1f))
         Text("Тренажёр работает полностью офлайн", color = Muted, fontSize = 12.sp)
@@ -179,9 +181,18 @@ private fun ReactionScreen(onBack: () -> Unit) {
 
 @Composable
 private fun PlaceholderScreen(screen: Screen, onBack: () -> Unit) {
+    val context = LocalContext.current
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
         Text(screen.name.replace("_", " "), color = Red, fontSize = 26.sp, fontWeight = FontWeight.Black)
-        Text("Этот режим добавим следующим этапом.", color = Muted)
+        if (screen == Screen.EYES) {
+            Text("Загружай наборы упражнений при подключении к интернету. После загрузки они доступны офлайн.", color = Muted)
+            Button(
+                onClick = { context.startActivity(Intent(context, EyeTrainingPacksActivity::class.java)) },
+                colors = ButtonDefaults.buttonColors(containerColor = Red)
+            ) { Text("ОТКРЫТЬ КАТАЛОГ УПРАЖНЕНИЙ") }
+        } else {
+            Text("Этот режим добавим следующим этапом.", color = Muted)
+        }
     }
 }
